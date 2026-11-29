@@ -1,6 +1,5 @@
 import base64
 import json
-import io
 import cv2
 import numpy as np
 from fastapi import FastAPI, UploadFile, File
@@ -16,10 +15,17 @@ DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1"
 MODEL_NAME = "deepseek-flash"
 
 PROMPT_QUESTION = """
-请识别图片里的数学题目。请严格按以下 JSON 格式输出，不要包含任何 Markdown 标记或多余文字：
+识别图片中的高中数学题，全部数学表达式转为标准、KaTeX兼容的LaTeX：
+- 行内公式（和文字并排、选择题选项）使用 $...$
+- 单独一行的公式、定义、大题式子用 $$...$$
+对数写法：$\ln x$、$\log_{2}x$、$\log_{10}x$，不要写log(x,2)这种ascii格式
+三角函数：$\sin x,\cos x,\tan x$
+幂函数：$y=x^\alpha$
+根式：$\sqrt{x}$，分式：\\frac{a}{b}
+禁止markdown、禁止```代码块，只输出严格JSON：
 {
-  "question": "提取的纯题干文字内容",
-  "has_image": true 或 false (判断原图中是否包含几何图形、函数图像等视觉元素，纯文字为 false)
+  "question": "带LaTeX标记的题干文本",
+  "has_image": true 或 false
 }
 """
 # ===================================================
@@ -87,7 +93,6 @@ def crop_image_keep_only_graphics(img_bytes: bytes):
         row_sums = np.sum(thresh, axis=1)
 
         # 4. 找到连续有黑像素（或一定量黑像素）的起始和结束行
-        # 如果某行黑像素极少，说明是空白处，视为文字与图像的分割点
         valid_rows = np.where(row_sums > 5)[0]
         if len(valid_rows) == 0:
             return img_bytes  # 全白图，直接返回
@@ -154,5 +159,4 @@ async def recognize_only(file: UploadFile = File(...)):
 
 if __name__ == "__main__":
     import uvicorn
-
     uvicorn.run("main:app", host="0.0.0.0", port=8000)
